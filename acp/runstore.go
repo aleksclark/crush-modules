@@ -85,11 +85,10 @@ func (rd *runData) getEvents() []Event {
 func (rd *runData) emit(event Event) {
 	rd.mu.Lock()
 	rd.events = append(rd.events, event)
-	subs := make([]chan Event, len(rd.subscribers))
-	copy(subs, rd.subscribers)
-	rd.mu.Unlock()
+	defer rd.mu.Unlock()
 
-	for _, ch := range subs {
+	// Serialize nonblocking sends with subscriber removal and closure.
+	for _, ch := range rd.subscribers {
 		select {
 		case ch <- event:
 		default:
@@ -141,8 +140,8 @@ func (rd *runData) subscribe() <-chan Event {
 				break
 			}
 		}
-		rd.mu.Unlock()
 		close(ch)
+		rd.mu.Unlock()
 	}()
 
 	return ch

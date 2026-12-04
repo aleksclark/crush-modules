@@ -50,9 +50,11 @@ func (c *A2AServerConfig) applyEnv() {
 
 // ServerHook implements plugin.Hook to run an A2A v1.0 server alongside Crush.
 type ServerHook struct {
-	app    *plugin.App
-	cfg    A2AServerConfig
-	logger *slog.Logger
+	lifecycleMu sync.Mutex
+	stopped     bool
+	app         *plugin.App
+	cfg         A2AServerConfig
+	logger      *slog.Logger
 
 	artifacts *artifactStore
 	card      *a2acore.AgentCard
@@ -159,6 +161,11 @@ func (h *ServerHook) CurrentTaskID() a2acore.TaskID {
 }
 
 func (h *ServerHook) Start(ctx context.Context) error {
+	h.lifecycleMu.Lock()
+	if h.stopped || ctx.Err() != nil {
+		h.lifecycleMu.Unlock()
+		return nil
+	}
 	executor := &crushExecutor{hook: h}
 	requestHandler := a2asrv.NewHandler(executor,
 		a2asrv.WithCapabilityChecks(&h.card.Capabilities),
@@ -171,6 +178,7 @@ func (h *ServerHook) Start(ctx context.Context) error {
 	addr := fmt.Sprintf(":%d", h.cfg.Port)
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
+		h.lifecycleMu.Unlock()
 		return fmt.Errorf("failed to listen on %s: %w", addr, err)
 	}
 
@@ -182,6 +190,8 @@ func (h *ServerHook) Start(ctx context.Context) error {
 		WriteTimeout: 0,
 		IdleTimeout:  120 * time.Second,
 	}
+
+	h.lifecycleMu.Unlock()
 
 	go func() {
 		ticker := time.NewTicker(CleanupInterval)
@@ -213,10 +223,14 @@ func (h *ServerHook) Start(ctx context.Context) error {
 }
 
 func (h *ServerHook) Stop() error {
-	if h.server != nil {
+	h.lifecycleMu.Lock()
+	h.stopped = true
+	server := h.server
+	h.lifecycleMu.Unlock()
+	if server != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return h.server.Shutdown(ctx)
+		return server.Shutdown(ctx)
 	}
 	return nil
 }

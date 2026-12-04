@@ -608,3 +608,11 @@ func TestACPServerConfigApplyEnv(t *testing.T) {
 		require.Equal(t, "from-json", cfg.AgentName)
 	})
 }
+
+// TestServerStoppedBeforeStartDoesNotBind covers immediate coordinator replacement.
+func TestServerStoppedBeforeStartDoesNotBind(t *testing.T) {
+	h := newTestServerHook(t)
+	require.NoError(t, h.Stop())
+	require.NoError(t, h.Start(t.Context()))
+	require.Empty(t, h.Addr())
+}
