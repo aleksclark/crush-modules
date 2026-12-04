@@ -59,9 +59,11 @@ func (c *ACPServerConfig) applyEnv() {
 
 // ServerHook implements plugin.Hook to expose Crush as an ACP server.
 type ServerHook struct {
-	app    *plugin.App
-	cfg    ACPServerConfig
-	logger *slog.Logger
+	lifecycleMu sync.Mutex
+	stopped     bool
+	app         *plugin.App
+	cfg         ACPServerConfig
+	logger      *slog.Logger
 
 	store    *runStore
 	manifest AgentManifest
@@ -130,6 +132,11 @@ func (h *ServerHook) Ready() <-chan struct{} {
 
 // Start begins the ACP server.
 func (h *ServerHook) Start(ctx context.Context) error {
+	h.lifecycleMu.Lock()
+	if h.stopped || ctx.Err() != nil {
+		h.lifecycleMu.Unlock()
+		return nil
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /agents", h.handleListAgents)
 	mux.HandleFunc("GET /agents/{name}", h.handleGetAgent)
@@ -144,6 +151,7 @@ func (h *ServerHook) Start(ctx context.Context) error {
 	addr := fmt.Sprintf(":%d", h.cfg.Port)
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
+		h.lifecycleMu.Unlock()
 		return fmt.Errorf("failed to listen on %s: %w", addr, err)
 	}
 
@@ -155,6 +163,8 @@ func (h *ServerHook) Start(ctx context.Context) error {
 		WriteTimeout: 0,
 		IdleTimeout:  120 * time.Second,
 	}
+
+	h.lifecycleMu.Unlock()
 
 	go func() {
 		ticker := time.NewTicker(CleanupInterval)
@@ -186,10 +196,14 @@ func (h *ServerHook) Start(ctx context.Context) error {
 }
 
 func (h *ServerHook) Stop() error {
-	if h.server != nil {
+	h.lifecycleMu.Lock()
+	h.stopped = true
+	server := h.server
+	h.lifecycleMu.Unlock()
+	if server != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return h.server.Shutdown(ctx)
+		return server.Shutdown(ctx)
 	}
 	return nil
 }
@@ -638,8 +652,6 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(ACPError{Code: status, Message: message})
 }
-
-
 
 func runPtr(r Run) *Run {
 	return &r

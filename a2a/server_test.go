@@ -158,3 +158,12 @@ func TestServerArtifactStore(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, hook.ArtifactStore())
 }
+
+// TestServerStoppedBeforeStartDoesNotBind covers immediate coordinator replacement.
+func TestServerStoppedBeforeStartDoesNotBind(t *testing.T) {
+	h, err := NewServerHook(plugin.NewApp(), A2AServerConfig{})
+	require.NoError(t, err)
+	require.NoError(t, h.Stop())
+	require.NoError(t, h.Start(t.Context()))
+	require.Empty(t, h.Addr())
+}
