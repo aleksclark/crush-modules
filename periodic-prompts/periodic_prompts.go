@@ -140,6 +140,7 @@ func (h *Hook) logger() *slog.Logger {
 
 // Start begins the cron scheduler.
 func (h *Hook) Start(ctx context.Context) error {
+	h.mu.Lock()
 	// Get the prompt submitter from the app (if available).
 	if h.app != nil {
 		h.promptSubmitter = h.app.PromptSubmitter()
@@ -187,6 +188,7 @@ func (h *Hook) Start(ctx context.Context) error {
 	}
 
 	h.cron.Start()
+	h.mu.Unlock()
 
 	// Wait for context cancellation.
 	<-ctx.Done()
@@ -195,8 +197,11 @@ func (h *Hook) Start(ctx context.Context) error {
 
 // Stop halts the cron scheduler.
 func (h *Hook) Stop() error {
-	if h.cron != nil {
-		h.cron.Stop()
+	h.mu.RLock()
+	scheduler := h.cron
+	h.mu.RUnlock()
+	if scheduler != nil {
+		scheduler.Stop()
 	}
 	return nil
 }

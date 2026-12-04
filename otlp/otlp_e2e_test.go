@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"sync"
 	"testing"
 	"time"
@@ -121,14 +122,9 @@ func TestOTLPPluginRegistered(t *testing.T) {
 	}
 	testutil.SkipIfE2EDisabled(t)
 
-	// Run crush with --list-plugins flag.
-	term := testutil.NewTestTerminal(t, []string{"--list-plugins"}, 80, 24)
-	defer term.Close()
-
-	time.Sleep(500 * time.Millisecond)
-
-	snap := term.Snapshot()
-	output := testutil.SnapshotText(snap)
+	outputBytes, err := exec.CommandContext(t.Context(), testutil.CrushBinary(), "--list-plugins").CombinedOutput()
+	require.NoError(t, err, "%s", outputBytes)
+	output := string(outputBytes)
 
 	require.Contains(t, output, "otlp", "Expected otlp hook to be registered")
 	require.Contains(t, output, "Registered plugin hooks", "Expected hook list header")
