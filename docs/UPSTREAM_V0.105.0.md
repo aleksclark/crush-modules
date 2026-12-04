@@ -3,6 +3,12 @@
 Depends on core upstream-sync PR https://github.com/aleksclark/crush/pull/13.
 The merged release commit is `b4d24ca9f82ed347d2cb09c00ccc68e078b7d928`
 (v0.105.0; annotated tag object `fc23187b52e47cfd373922cf79c1f9cbffe23235`).
+CI/release workflows temporarily pin reachable stacked core commit
+`741c42d8b2232983e1d7a48227c4d0d7a132ba03` from daltoniam/crush, not
+a nonexistent SHA in the target repository. Repin to the reviewed core merge
+commit/repository before merging this modules PR. This is a CI/release dependency,
+not an agents production image pin.
+
 Merge core first, then this compatibility change. Do not deploy either by changing
 agents Dockerfile pins until reviewed and deliberately approved.
 
